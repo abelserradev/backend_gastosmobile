@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { esBufferImagenReal } from './image-magic.util';
 import { TesseractInvoiceEngine } from './engines/tesseract-invoice.engine';
 import { buildParseInvoiceHybrid } from './parsing/build-invoice-result-hybrid';
 import { buildParseInvoiceFromTesseract } from './parsing/build-invoice-result';
@@ -86,6 +87,12 @@ export class OcrService {
     if (fileBuffer.length === 0) {
       throw new BadRequestException(
         'El archivo de imagen está vacío (0 bytes).',
+      );
+    }
+    // Filename y Content-Type no bastan: un .png puede ser texto u otro payload.
+    if (!esBufferImagenReal(fileBuffer)) {
+      throw new BadRequestException(
+        'El archivo no es una imagen válida (JPEG, PNG, WEBP, GIF o HEIC/HEIF).',
       );
     }
   }

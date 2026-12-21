@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ChatProfileContextBlock } from './dto/chat-message.dto';
 import { ChatKnowledgeService } from './chat-knowledge.service';
+import { sanitizarNombrePerfilParaPrompt } from './prompt-guard.service';
 
 @Injectable()
 export class ChatFallbackService {
@@ -12,7 +13,9 @@ export class ChatFallbackService {
     contexto?: ChatProfileContextBlock,
   ): string {
     const m = mensaje.toLowerCase();
-    const perfil = contexto?.activeProfileName;
+    const perfil = contexto?.activeProfileName
+      ? sanitizarNombrePerfilParaPrompt(contexto.activeProfileName)
+      : undefined;
     const prefijo = perfil ? `En tu perfil "${perfil}": ` : '';
 
     if (

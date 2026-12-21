@@ -52,8 +52,12 @@ export class ChatService {
     mensaje: string,
     profileId?: string,
   ): Promise<ChatMessageResponseDto> {
-    const evaluacion = this.guard.evaluarEntrada(mensaje);
     const sid = sessionId?.trim() || randomUUID();
+    // Las continuaciones cortas (sí/ok) solo pasan si esta sesión ya conversó.
+    const historialPrevio = this.sessions.getMessages(userId, sid);
+    const evaluacion = this.guard.evaluarEntrada(mensaje, {
+      tieneTurnoPrevio: historialPrevio.length > 0,
+    });
     const contexto = await this.profileContext.resolverContexto(
       userId,
       profileId,
@@ -91,8 +95,8 @@ export class ChatService {
         ];
         const raw = await this.ollama.chat(messages);
         reply = this.guard.sanitizarSalida(raw);
-        const reeval = this.guard.evaluarEntrada(reply);
-        if (!reeval.allowed) {
+        const salida = this.guard.evaluarSalida(reply);
+        if (!salida.allowed) {
           reply = this.guard.respuestaBloqueada();
         }
       } catch (err) {
