@@ -70,8 +70,8 @@ FORMATO:
     if (ctx.currency) {
       lineas.push(`- Moneda preferida en la app: ${ctx.currency}`);
     }
-    if (ctx.mode === 'single' && ctx.activeProfileName) {
-      lineas.push(`- Perfil activo: "${ctx.activeProfileName}"`);
+    if (ctx.mode === 'single') {
+      // Nombre y resumen los escribe el usuario: no entran al system prompt.
       lineas.push(
         `- Tipo de perfil: ${ctx.activeProfileType ?? 'desconocido'}`,
       );
@@ -82,7 +82,9 @@ FORMATO:
       } else {
         lineas.push('- Acceso: propietario del perfil');
       }
-      if (ctx.activeProfileType === 'comercio') {
+      const inventarioOn =
+        ctx.inventoryEnabled === true || ctx.activeProfileType === 'comercio';
+      if (inventarioOn) {
         lineas.push('- Inventario: disponible para este perfil');
         if (ctx.branchCount && ctx.branchCount > 0) {
           lineas.push(
@@ -95,11 +97,11 @@ FORMATO:
         lineas.push('- Inventario: no aplica (solo perfiles comercio)');
       }
       lineas.push('- Prioriza explicaciones acordes al tipo de perfil activo');
-    } else if (ctx.otherProfilesSummary?.length) {
-      lineas.push('- Vista general; perfiles del usuario:');
-      for (const p of ctx.otherProfilesSummary.slice(0, 8)) {
-        lineas.push(`  · ${p}`);
-      }
+    } else if (ctx.mode === 'overview' && ctx.otherProfilesSummary?.length) {
+      // El largo sirve para saber que hay perfiles; el texto del resumen no entra.
+      lineas.push(
+        '- Vista general; no se incluyen nombres ni resúmenes de perfiles',
+      );
       lineas.push(
         '- Si pregunta por inventario, confirma que el perfil sea tipo comercio',
       );
