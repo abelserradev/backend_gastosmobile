@@ -39,14 +39,18 @@ export class ChatFallbackService {
         'El stock no puede quedar negativo. Si tienes varias sucursales, usa transferencias entre ellas.'
       );
     }
-    if (
-      m.includes('ingreso') ||
-      m.includes('salario') ||
-      m.includes('mensual')
-    ) {
+    // Setup/presupuesto del periodo vs entradas extras (ISSUE-007 dogfood).
+    if (this.esPreguntaIngresoMensualSetup(m)) {
       return (
-        'Para ingresos abre **Ingreso Mensual** en el menú lateral. Ahí registras entradas del mes (salario, ventas, etc.) con monto y descripción. ' +
-        'Puedes tener varios ingresos en el mismo mes.'
+        'El **ingreso mensual estimado** es el presupuesto base del periodo: configúralo en el onboarding (pantalla de setup) o desde el menú **Ingreso Mensual**. ' +
+        'Ahí defines cuánto esperas recibir en el periodo; no hace falta monto+descripción por cada entrada. ' +
+        'Los ingresos extras (salario puntual, ventas) se agregan aparte desde **Nuevo cuadro → Ingresos**.'
+      );
+    }
+    if (m.includes('ingreso') || m.includes('salario')) {
+      return (
+        'Para **ingresos extras** del mes (además del presupuesto estimado) usa **Nuevo cuadro → Ingresos** o entradas adicionales en **Ingreso Mensual**, con monto y descripción. ' +
+        'El ingreso mensual estimado del periodo se configura en setup / menú Ingreso Mensual, sin listar cada entrada.'
       );
     }
     if (m.includes('telegram') || m.includes('vincular')) {
@@ -89,6 +93,31 @@ export class ChatFallbackService {
     return (
       `Puedo ayudarte con gastos, ingresos, inventario (comercio), OCR y Telegram en Spend$ave. ` +
       `Prueba preguntar: ${sugerencias}. (El asistente IA está temporalmente en modo básico.)`
+    );
+  }
+
+  /** Detecta setup/presupuesto estimado vs alta de ingresos extras. */
+  private esPreguntaIngresoMensualSetup(m: string): boolean {
+    if (
+      m.includes('presupuesto') ||
+      m.includes('setup') ||
+      m.includes('onboarding')
+    ) {
+      return true;
+    }
+    const hablaDeIngresoMensual =
+      m.includes('ingreso mensual') ||
+      (m.includes('ingreso') && m.includes('mensual'));
+    if (!hablaDeIngresoMensual) {
+      return false;
+    }
+    return (
+      m.includes('configur') ||
+      m.includes('cómo') ||
+      m.includes('como') ||
+      m.includes('estimad') ||
+      m.includes('definir') ||
+      m.includes('cambiar')
     );
   }
 }

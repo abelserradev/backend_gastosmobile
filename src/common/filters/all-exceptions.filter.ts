@@ -6,11 +6,17 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AuditService } from '../../audit/audit.service';
 import type { AuthUserPayload } from '../types/auth-user.payload';
 import { AuditEventTypes } from '../../audit/audit.types';
 import { extractAuditContext } from '../../audit/request-context.util';
+import { applyCorsHeaders } from '../bootstrap/cors-options';
+
+/** Mensaje estable para 429 (auth/forgot-password y resto de rutas con throttle). */
+export const THROTTLE_LIMIT_MESSAGE_ES =
+  'Has enviado demasiadas solicitudes. Espera un momento e inténtalo de nuevo.';
 
 /**
  * No filtrar detalles de errores no HTTP en producción (menos superficie para reconnaissance).
@@ -27,10 +33,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const res = ctx.getResponse<Response>();
     const req = ctx.getRequest<Request & { user?: AuthUserPayload }>();
     const isProd = process.env.NODE_ENV === 'production';
+    const originHeader = req.headers.origin;
+    const requestOrigin =
+      typeof originHeader === 'string' ? originHeader : undefined;
+
+    // Defensa ante respuestas de error sin ACAO (proxy/filtro que cortó cors()).
+    applyCorsHeaders(res, requestOrigin);
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
-      res.status(status).json(exception.getResponse());
+      res.status(status).json(this.normalizeHttpBody(exception, status));
       return;
     }
 
@@ -78,5 +90,26 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       message: isProd ? 'Error interno del servidor' : err.message,
     });
+  }
+
+  /**
+   * ThrottlerException por defecto es inglés; unificamos el cuerpo para el FE.
+   * TODO: si Nest expone i18n de throttle por ruta, mover el copy al decorador.
+   */
+  private normalizeHttpBody(
+    exception: HttpException,
+    status: number,
+  ): string | object {
+    const isThrottle =
+      exception instanceof ThrottlerException ||
+      status === (HttpStatus.TOO_MANY_REQUESTS as number);
+    if (isThrottle) {
+      return {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        message: THROTTLE_LIMIT_MESSAGE_ES,
+        error: 'Too Many Requests',
+      };
+    }
+    return exception.getResponse();
   }
 }

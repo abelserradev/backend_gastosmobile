@@ -34,9 +34,10 @@ GASTOS:
 - Gráficos y listado en la pantalla principal de Gastos.
 - Tasa BCV opcional para montos en bolívares.
 
-INGRESOS:
-- Menú "Ingreso Mensual" / ingresos del mes: registrar entradas de dinero (salario, ventas, etc.).
-- Cada ingreso puede tener mes de referencia y descripción.
+INGRESOS (no confundir):
+- Ingreso mensual estimado / presupuesto del periodo: se configura en el onboarding (setup) o desde el menú "Ingreso Mensual" como el monto base del periodo. Es preferencia de presupuesto, NO un listado de entradas con descripción.
+- Ingresos extras del mes (salario puntual, ventas, etc.): se registran desde "Nuevo cuadro" → Ingresos (o entradas adicionales en Ingreso Mensual) con monto y descripción.
+- Si preguntan "cómo configuro mi ingreso mensual", explica el setup/presupuesto estimado, no el alta de ingresos extras.
 
 INVENTARIO (solo perfil comercio):
 - Productos con nombre, SKU opcional, unidad, stock mínimo.

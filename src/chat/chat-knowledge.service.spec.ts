@@ -56,4 +56,12 @@ describe('ChatKnowledgeService prompt boundary', () => {
     expect(prompt).toContain('Vista general');
     expect(prompt).toContain('Moneda preferida en la app: BS');
   });
+
+  it('distingue ingreso mensual estimado de ingresos extras en el prompt', () => {
+    const prompt = knowledge.construirSystemPrompt();
+    expect(prompt).toContain('Ingreso mensual estimado');
+    expect(prompt).toContain('Ingresos extras del mes');
+    expect(prompt).toContain('cómo configuro mi ingreso mensual');
+    expect(prompt).toContain('Nuevo cuadro');
+  });
 });

@@ -48,6 +48,9 @@ import { PaymentComparisonModule } from './payment-comparison/payment-comparison
           },
         ],
         storage,
+        // Evita el "ThrottlerException: Too Many Requests" crudo en forgot-password y login.
+        errorMessage:
+          'Has enviado demasiadas solicitudes. Espera un momento e inténtalo de nuevo.',
       }),
     }),
     CacheModule,

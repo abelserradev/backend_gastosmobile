@@ -2,8 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import * as crypto from 'node:crypto';
@@ -441,8 +443,17 @@ export class AuthService {
       this.logger.warn(
         `[Recuperar clave] Falló el envío a ${correoLog}: ${String(err)}`,
       );
-      await this.prisma.passwordResetToken.delete({ where: { tokenHash } });
-      throw err;
+      // Token huérfano no sirve si el correo no salió; fail-open si el delete falla.
+      await this.prisma.passwordResetToken
+        .delete({ where: { tokenHash } })
+        .catch(() => undefined);
+      // HttpException de Resend (502 ES) se reexpone; el resto vira a 503 controlado.
+      if (err instanceof HttpException) {
+        throw err;
+      }
+      throw new ServiceUnavailableException(
+        'No se pudo completar la recuperación de contraseña. Inténtalo más tarde.',
+      );
     }
     return genericOk;
   }

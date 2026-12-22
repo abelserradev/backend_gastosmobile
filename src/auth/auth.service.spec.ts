@@ -1,4 +1,9 @@
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  ForbiddenException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
@@ -10,6 +15,7 @@ import { AuthCookieService } from './auth-cookie.service';
 import { FirebaseAdminService } from './firebase-admin.service';
 import { ResendEmailService } from '../email/resend-email.service';
 import { AuditService } from '../audit/audit.service';
+import { AppDistributionService } from './app-distribution.service';
 
 const auditMock = {
   logBackend: jest.fn().mockResolvedValue(undefined),
@@ -132,5 +138,103 @@ describe('AuthService login lockout', () => {
       ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService requestPasswordReset', () => {
+  let service: AuthService;
+  let prisma: {
+    user: { findUnique: jest.Mock };
+    passwordResetToken: {
+      deleteMany: jest.Mock;
+      create: jest.Mock;
+      delete: jest.Mock;
+    };
+  };
+  let resendEmail: {
+    isConfigured: jest.Mock;
+    buildPasswordResetUrl: jest.Mock;
+    sendPasswordResetEmail: jest.Mock;
+    sendPasswordCreationEmail: jest.Mock;
+  };
+
+  beforeEach(() => {
+    prisma = {
+      user: { findUnique: jest.fn() },
+      passwordResetToken: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn().mockResolvedValue({}),
+        delete: jest.fn().mockResolvedValue({}),
+      },
+    };
+    resendEmail = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      buildPasswordResetUrl: jest
+        .fn()
+        .mockReturnValue('https://app.example/reset?t=x'),
+      sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
+      sendPasswordCreationEmail: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new AuthService(
+      prisma as never,
+      { sign: jest.fn() } as unknown as JwtService,
+      { setAccessJwt: jest.fn() } as unknown as AuthCookieService,
+      {} as FirebaseAdminService,
+      resendEmail as unknown as ResendEmailService,
+      {} as AppDistributionService,
+      auditMock,
+    );
+  });
+
+  it('devuelve { ok: true } en happy path con usuario y correo enviado', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      email: 'a@test.com',
+      passwordHash: 'hash',
+    });
+    const actual = await service.requestPasswordReset({
+      email: 'a@test.com',
+    });
+    expect(actual).toEqual({ ok: true });
+    expect(resendEmail.sendPasswordResetEmail).toHaveBeenCalled();
+  });
+
+  it('devuelve { ok: true } genérico si el correo no está registrado', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    await expect(
+      service.requestPasswordReset({ email: 'ghost@test.com' }),
+    ).resolves.toEqual({ ok: true });
+    expect(prisma.passwordResetToken.create).not.toHaveBeenCalled();
+  });
+
+  it('reexpone BadGatewayException de Resend con mensaje controlado', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      email: 'a@test.com',
+      passwordHash: 'hash',
+    });
+    resendEmail.sendPasswordResetEmail.mockRejectedValue(
+      new BadGatewayException(
+        'No se pudo enviar el correo; intenta de nuevo más tarde',
+      ),
+    );
+    await expect(
+      service.requestPasswordReset({ email: 'a@test.com' }),
+    ).rejects.toBeInstanceOf(BadGatewayException);
+    expect(prisma.passwordResetToken.delete).toHaveBeenCalled();
+  });
+
+  it('convierte fallos inesperados del proveedor en 503 en español', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      email: 'a@test.com',
+      passwordHash: 'hash',
+    });
+    resendEmail.sendPasswordResetEmail.mockRejectedValue(
+      new Error('socket hang up'),
+    );
+    await expect(
+      service.requestPasswordReset({ email: 'a@test.com' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
