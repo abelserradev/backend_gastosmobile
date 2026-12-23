@@ -44,7 +44,9 @@ overrides:
   # axios → follow-redirects: 1.16.2 corrige GHSA-mrwp-f3q8-3g9p (sensitiveHeaders cross-realm)
   follow-redirects: '>=1.16.2'
   browserslist: '>=4.28.7'
-  mysql2: '>=3.22.0'
+  # prisma → mysql2: GHSA-f763-mv98-7rv9. npm audit parchea en 3.24.7; OSV exige 3.25.0.
+  # Cap <4 para no saltar de major en un resolve posterior.
+  mysql2: '>=3.25.0 <4'
   form-data@2: 2.5.6
   form-data@4: 4.0.6
   hono: '>=4.12.25'
