@@ -52,6 +52,7 @@ describe('PaymentComparisonService (GC-002/003)', () => {
       findMany: jest.fn(),
       findFirst: jest.fn(),
       delete: jest.fn(),
+      deleteMany: jest.fn(),
       updateMany: jest.fn(),
       update: jest.fn(),
     },
@@ -205,9 +206,7 @@ describe('PaymentComparisonService (GC-002/003)', () => {
   });
 
   it('deleteExpiredPendingComparisons solo PENDING vencidas', async () => {
-    prisma.paymentComparison.deleteMany = jest
-      .fn()
-      .mockResolvedValue({ count: 3 });
+    prisma.paymentComparison.deleteMany.mockResolvedValue({ count: 3 });
     const actual = await service.deleteExpiredPendingComparisons();
     expect(actual).toBe(3);
     expect(prisma.paymentComparison.deleteMany).toHaveBeenCalledWith({
