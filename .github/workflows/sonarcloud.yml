@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      # GitHub rechaza secrets.* dentro de if; el valor vacío omite el scan.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
     steps:
       - uses: actions/checkout@v7
@@ -37,14 +39,14 @@ jobs:
         run: pnpm run test:cov
 
       - name: SonarCloud Scan
-        if: ${{ secrets.SONAR_TOKEN != '' }}
+        if: ${{ env.SONAR_TOKEN != '' }}
         uses: SonarSource/sonarcloud-github-action@v5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
       - name: Aviso — configurar SONAR_TOKEN
-        if: ${{ secrets.SONAR_TOKEN == '' }}
+        if: ${{ env.SONAR_TOKEN == '' }}
         run: |
           echo "::warning::SONAR_TOKEN no definido en GitHub Actions. Tests OK; escaneo SonarCloud omitido."
           echo "Pasos: docs/ci-sonarcloud.md (SonarCloud → token → secret SONAR_TOKEN en el repo)."
