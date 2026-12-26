@@ -78,6 +78,7 @@ model User {
   telegramLinkTokens   TelegramLinkToken[]
 
   paymentComparisons   PaymentComparison[]
+  expenseCreateIdempotencies ExpenseCreateIdempotency[]
 }
 
 /// Vínculo 1:1 entre usuario Gastos y cuenta Telegram (MVP).
@@ -315,6 +316,23 @@ model Expense {
   @@index([categoryId])
   @@index([paidByMemberId])
   ocrCorrectionSamples OcrCorrectionSample[]
+  createIdempotency    ExpenseCreateIdempotency?
+}
+
+/// Clave de alta idempotente de gastos (JSON y with-receipt). El unique evita el doble submit.
+model ExpenseCreateIdempotency {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint       String
+  idempotencyKey String
+  requestHash    String
+  expenseId      String   @unique
+  expense        Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+
+  @@unique([userId, endpoint, idempotencyKey])
+  @@index([userId])
 }
 
 /// Comparación calculada por Exchange; vive 24 h salvo que se convierta en gasto.

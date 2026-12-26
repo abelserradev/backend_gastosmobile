@@ -24,6 +24,20 @@ describe('image-magic.util', () => {
     heic.write('ftyp', 4, 'ascii');
     heic.write('heic', 8, 'ascii');
     expect(detectarMimeImagen(heic)).toBe('image/heic');
+
+    // Marca mayor desconocida y heic solo en compatible brands.
+    const compatible = Buffer.alloc(24);
+    compatible.writeUInt32BE(24, 0);
+    compatible.write('ftyp', 4, 'ascii');
+    compatible.write('xxxx', 8, 'ascii');
+    compatible.write('heic', 16, 'ascii');
+    expect(detectarMimeImagen(compatible)).toBe('image/heic');
+
+    const unknownBrand = Buffer.alloc(24);
+    unknownBrand.writeUInt32BE(0, 0);
+    unknownBrand.write('ftyp', 4, 'ascii');
+    unknownBrand.write('xxxx', 8, 'ascii');
+    expect(detectarMimeImagen(unknownBrand)).toBeNull();
   });
 
   it('rechaza un buffer de texto aunque parezca imagen por el nombre', () => {
