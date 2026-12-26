@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
-import { MeService } from './me.service';
+import { ExpenseWriteService } from './expense-write.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BcvRateService } from '../bcv/bcv-rate.service';
 import { ResendEmailService } from '../email/resend-email.service';
@@ -31,14 +31,14 @@ const mockBcv = () => ({
   }),
 });
 
-describe('MeService — referenceMonth al registrar (REQ-REG)', () => {
-  let service: MeService;
+describe('ExpenseWriteService — referenceMonth al registrar (REQ-REG)', () => {
+  let service: ExpenseWriteService;
   let prisma: ReturnType<typeof mockPrisma>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        MeService,
+        ExpenseWriteService,
         ExpenseComparisonRulesService,
         { provide: PrismaService, useValue: mockPrisma() },
         { provide: BcvRateService, useValue: mockBcv() },
@@ -64,7 +64,7 @@ describe('MeService — referenceMonth al registrar (REQ-REG)', () => {
       ],
     }).compile();
 
-    service = module.get<MeService>(MeService);
+    service = module.get<ExpenseWriteService>(ExpenseWriteService);
     prisma = module.get(PrismaService);
     jest.clearAllMocks();
 

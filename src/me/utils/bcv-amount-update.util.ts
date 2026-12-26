@@ -1,39 +1,40 @@
-import type { Prisma } from '@prisma/client';
-import { resolveAmountUsd } from '../../common/utils/amount-currency.util';
+import { Prisma } from '@prisma/client';
+import {
+  resolveAmountUsd,
+  toStoredUsdAmount,
+} from '../../common/utils/amount-currency.util';
 import { formatYmdInCaracas } from '../../common/utils/caracas-date';
 import type { BcvRateService } from '../../bcv/bcv-rate.service';
 
 export type BcvAmountPatch = {
-  amount: number;
+  amount: Prisma.Decimal;
   bcvRateApplied: Prisma.Decimal;
   bcvRateDate: Date;
 };
 
-export async function buildBcvAmountPatchForYmd(
+export async function buildCanonicalUsdPatchForDay(
   bcv: BcvRateService,
   rateYmd: string,
   amount: number,
   amountCurrency: 'USD' | 'BS' | undefined,
 ): Promise<BcvAmountPatch> {
   const { vesPerUsd, rateDate } = await bcv.getVesPerUsdForCalendarDay(rateYmd);
-  const vesPerUsdNum = Number(vesPerUsd.toString());
+  const amountUsd = resolveAmountUsd(
+    amount,
+    amountCurrency,
+    vesPerUsd.toString(),
+  );
   return {
-    amount: resolveAmountUsd(amount, amountCurrency, vesPerUsdNum),
+    amount: toStoredUsdAmount(amountUsd),
     bcvRateApplied: vesPerUsd,
     bcvRateDate: rateDate,
   };
 }
 
-/** Convierte monto entrante (USD/BS) a USD con tasa BCV del día actual en Caracas (updates Telegram). */
-export async function buildBcvAmountPatch(
-  bcv: BcvRateService,
-  amount: number,
-  amountCurrency: 'USD' | 'BS' | undefined,
-): Promise<BcvAmountPatch> {
-  return buildBcvAmountPatchForYmd(
-    bcv,
-    formatYmdInCaracas(),
-    amount,
-    amountCurrency,
-  );
+/** Día de tasa del movimiento; si no hay fecha, el calendario Caracas de hoy. */
+export function movementRateYmd(movementDate: Date | null | undefined): string {
+  if (!movementDate) {
+    return formatYmdInCaracas();
+  }
+  return movementDate.toISOString().slice(0, 10);
 }

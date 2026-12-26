@@ -14,7 +14,7 @@ import { BcvRateService } from './bcv-rate.service';
           'DOLARAPI_BASE_URL',
           'https://ve.dolarapi.com',
         ),
-        timeout: 15_000,
+        timeout: 5_000,
         headers: { Accept: 'application/json' },
       }),
     }),

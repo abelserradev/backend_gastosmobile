@@ -53,6 +53,8 @@ async function bootstrap(): Promise<void> {
       'Authorization',
       'X-API-KEY',
       'x-api-key',
+      'Idempotency-Key',
+      'idempotency-key',
       'x-gastos-client',
     ],
   });

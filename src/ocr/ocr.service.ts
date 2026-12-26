@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { esBufferImagenReal } from './image-magic.util';
+import { esBufferImagenReal } from '../common/utils/image-magic.util';
 import { TesseractInvoiceEngine } from './engines/tesseract-invoice.engine';
 import { buildParseInvoiceHybrid } from './parsing/build-invoice-result-hybrid';
 import { buildParseInvoiceFromTesseract } from './parsing/build-invoice-result';

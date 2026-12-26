@@ -52,33 +52,43 @@ function esHeifFtyp(buf: Buffer): boolean {
   return false;
 }
 
+function esJpeg(buf: Buffer): boolean {
+  return (
+    buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+  );
+}
+
+function esWebp(buf: Buffer): boolean {
+  return (
+    buf.length >= 12 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' &&
+    buf.toString('ascii', 8, 12) === 'WEBP'
+  );
+}
+
+function esGif(buf: Buffer): boolean {
+  if (buf.length < 6) {
+    return false;
+  }
+  const gif = buf.toString('ascii', 0, 6);
+  return gif === 'GIF87a' || gif === 'GIF89a';
+}
+
 export function detectarMimeImagen(buf: Buffer): DetectedImageMime | null {
   if (!buf || buf.length === 0) {
     return null;
   }
-  if (
-    buf.length >= 3 &&
-    buf[0] === 0xff &&
-    buf[1] === 0xd8 &&
-    buf[2] === 0xff
-  ) {
+  if (esJpeg(buf)) {
     return 'image/jpeg';
   }
   if (startsWithBytes(buf, PNG_SIG)) {
     return 'image/png';
   }
-  if (
-    buf.length >= 12 &&
-    buf.toString('ascii', 0, 4) === 'RIFF' &&
-    buf.toString('ascii', 8, 12) === 'WEBP'
-  ) {
+  if (esWebp(buf)) {
     return 'image/webp';
   }
-  if (buf.length >= 6) {
-    const gif = buf.toString('ascii', 0, 6);
-    if (gif === 'GIF87a' || gif === 'GIF89a') {
-      return 'image/gif';
-    }
+  if (esGif(buf)) {
+    return 'image/gif';
   }
   if (esHeifFtyp(buf)) {
     return 'image/heic';
@@ -88,4 +98,21 @@ export function detectarMimeImagen(buf: Buffer): DetectedImageMime | null {
 
 export function esBufferImagenReal(buf: Buffer): boolean {
   return detectarMimeImagen(buf) !== null;
+}
+
+const RECEIPT_MIMES = new Set<DetectedImageMime>([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+/** with-receipt no acepta GIF/HEIC aunque OCR sí los reconozca. */
+export function detectarMimeComprobante(
+  buf: Buffer,
+): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  const mime = detectarMimeImagen(buf);
+  if (mime && RECEIPT_MIMES.has(mime)) {
+    return mime as 'image/jpeg' | 'image/png' | 'image/webp';
+  }
+  return null;
 }
