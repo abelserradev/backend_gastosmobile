@@ -9,6 +9,7 @@ import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import * as jwt from 'jsonwebtoken';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import request from 'supertest';
@@ -29,7 +30,7 @@ import { IncomeWriteService } from './income-write.service';
 import { PaymentComparisonService } from '../payment-comparison/payment-comparison.service';
 
 const TEST_API_KEY = 'hardening-test-api-key';
-const TEST_JWT_SECRET = 'hardening-test-jwt-secret-32chars';
+const TEST_JWT_SECRET = randomBytes(24).toString('hex');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
 const JPEG_OTHER = Buffer.from([
   0xff, 0xd8, 0xff, 0xe1, 0x00, 0x10, 0x4a, 0x46,

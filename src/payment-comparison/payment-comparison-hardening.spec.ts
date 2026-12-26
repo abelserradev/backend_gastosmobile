@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import { HttpService } from '@nestjs/axios';
 import cookieParser from 'cookie-parser';
 import * as jwt from 'jsonwebtoken';
+import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { JwtStrategy } from '../auth/jwt.strategy';
@@ -21,7 +22,7 @@ import {
 import { PaymentComparisonService } from './payment-comparison.service';
 
 const TEST_API_KEY = 'hardening-test-api-key';
-const TEST_JWT_SECRET = 'hardening-test-jwt-secret-32chars';
+const TEST_JWT_SECRET = randomBytes(24).toString('hex');
 
 function configFrom(map: Record<string, unknown>): ConfigService {
   return {

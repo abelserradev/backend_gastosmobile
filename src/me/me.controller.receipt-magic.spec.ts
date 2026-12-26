@@ -5,6 +5,7 @@ import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import * as jwt from 'jsonwebtoken';
+import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { AuditService } from '../audit/audit.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -21,7 +22,7 @@ import { ExpenseWriteService } from './expense-write.service';
 import { IncomeWriteService } from './income-write.service';
 
 const TEST_API_KEY = 'hardening-test-api-key';
-const TEST_JWT_SECRET = 'hardening-test-jwt-secret-32chars';
+const TEST_JWT_SECRET = randomBytes(24).toString('hex');
 const USER_ID = 'u1';
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
