@@ -9,6 +9,7 @@ import { ResendEmailService } from '../email/resend-email.service';
 import { ProfileCollaboratorService } from '../profile-collaborators/profile-collaborator.service';
 import { AuditService } from '../audit/audit.service';
 import { ExpenseComparisonRulesService } from './expense-comparison-rules.service';
+import { ExpenseWriteService } from './expense-write.service';
 
 jest.mock('../common/utils/caracas-date', () => {
   const actual = jest.requireActual('../common/utils/caracas-date');
@@ -88,6 +89,7 @@ describe('mapExpenseToResponse — metadata de comparación (EXP-001)', () => {
 
 describe('MeService — gastos de comparación (TD-4, EXP-003)', () => {
   let service: MeService;
+  let expenses: ExpenseWriteService;
   const prisma = {
     userPreference: { findUnique: jest.fn() },
     profile: { findFirst: jest.fn() },
@@ -101,6 +103,7 @@ describe('MeService — gastos de comparación (TD-4, EXP-003)', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MeService,
+        ExpenseWriteService,
         ExpenseComparisonRulesService,
         { provide: PrismaService, useValue: prisma },
         { provide: BcvRateService, useValue: bcv },
@@ -120,6 +123,7 @@ describe('MeService — gastos de comparación (TD-4, EXP-003)', () => {
       ],
     }).compile();
     service = module.get(MeService);
+    expenses = module.get(ExpenseWriteService);
 
     prisma.userPreference.findUnique.mockResolvedValue({
       budgetCycleMode: 'monthly_cutoff',
@@ -151,9 +155,13 @@ describe('MeService — gastos de comparación (TD-4, EXP-003)', () => {
     });
 
     await expect(
-      service.updateExpenseFields({ userId: 'u1', email: 'u@test.com' }, 'e1', {
-        amount: 500,
-      }),
+      expenses.updateExpenseFields(
+        { userId: 'u1', email: 'u@test.com' },
+        'e1',
+        {
+          amount: 500,
+        },
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(bcv.getVesPerUsdForCalendarDay).not.toHaveBeenCalled();
     expect(prisma.expense.update).not.toHaveBeenCalled();
@@ -165,7 +173,7 @@ describe('MeService — gastos de comparación (TD-4, EXP-003)', () => {
       valuationBasis: 'SELL_RATE',
     });
 
-    await service.updateExpenseFields(
+    await expenses.updateExpenseFields(
       { userId: 'u1', email: 'u@test.com' },
       'e1',
       { title: 'Nevera cocina' },
@@ -185,7 +193,7 @@ describe('MeService — gastos de comparación (TD-4, EXP-003)', () => {
       rateDate: new Date('2026-10-21T12:00:00.000Z'),
     });
 
-    await service.updateExpenseFields(
+    await expenses.updateExpenseFields(
       { userId: 'u1', email: 'u@test.com' },
       'e1',
       { amount: 500, amountCurrency: 'USD' },

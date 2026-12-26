@@ -1,7 +1,7 @@
 import type { UpdateMoneyEntryCoreDto } from '../dto/money-entry-core.dto';
 import type { BcvRateService } from '../../bcv/bcv-rate.service';
 import {
-  buildBcvAmountPatch,
+  buildCanonicalUsdPatchForDay,
   type BcvAmountPatch,
 } from './bcv-amount-update.util';
 
@@ -13,6 +13,7 @@ export type MoneyEntryCoreUpdateFields = {
 export async function buildMoneyEntryCoreUpdateFields(
   bcv: BcvRateService,
   dto: UpdateMoneyEntryCoreDto,
+  rateYmd: string,
 ): Promise<MoneyEntryCoreUpdateFields> {
   const fields: MoneyEntryCoreUpdateFields = {};
   if (dto.title?.trim()) {
@@ -21,7 +22,12 @@ export async function buildMoneyEntryCoreUpdateFields(
   if (dto.amount != null) {
     Object.assign(
       fields,
-      await buildBcvAmountPatch(bcv, dto.amount, dto.amountCurrency),
+      await buildCanonicalUsdPatchForDay(
+        bcv,
+        rateYmd,
+        dto.amount,
+        dto.amountCurrency,
+      ),
     );
   }
   return fields;

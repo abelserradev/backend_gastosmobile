@@ -1,0 +1,19 @@
+change: backend-hardening
+created: 2026-12-25
+artifact_store: hybrid
+repos: [backend_gastosmobile]
+base: origin/develop@6f9eb0a
+branch: fix/backend-plan-hardening
+phases:
+  propose: done
+  spec: done
+  design: done
+  tasks: done
+  apply: done
+  verify: done
+  archive: pending
+notes:
+  - Implementation covers S1-S28 on fix/backend-plan-hardening.
+  - Local verification: lint:ci, pnpm test (49 suites / 334 tests), tsc --noEmit, format:check, nest build.
+  - ExpenseCreateIdempotency migration is written and not applied by the agent.
+  - Deferred: GitHub branch protection, T6.1b, D15, production deploy, payment-comparison production enablement.

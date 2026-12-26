@@ -13,19 +13,28 @@ describe('buildMoneyEntryCoreUpdateFields', () => {
   });
 
   it('solo título cuando no hay monto', async () => {
-    const actual = await buildMoneyEntryCoreUpdateFields(bcv as never, {
-      title: '  Farmacia  ',
-    });
+    const actual = await buildMoneyEntryCoreUpdateFields(
+      bcv as never,
+      {
+        title: '  Farmacia  ',
+      },
+      '2026-10-21',
+    );
     expect(actual).toEqual({ title: 'Farmacia' });
     expect(bcv.getVesPerUsdForCalendarDay).not.toHaveBeenCalled();
   });
 
   it('incluye patch BCV cuando hay monto', async () => {
-    const actual = await buildMoneyEntryCoreUpdateFields(bcv as never, {
-      amount: 50,
-      amountCurrency: 'USD',
-    });
-    expect(actual.amount).toBe(50);
+    const actual = await buildMoneyEntryCoreUpdateFields(
+      bcv as never,
+      {
+        amount: 50,
+        amountCurrency: 'USD',
+      },
+      '2026-10-04',
+    );
+    expect(Number(actual.amount?.toString())).toBe(50);
+    expect(bcv.getVesPerUsdForCalendarDay).toHaveBeenCalledWith('2026-10-04');
     expect(actual.bcvRateApplied).toBeDefined();
     expect(bcv.getVesPerUsdForCalendarDay).toHaveBeenCalled();
   });

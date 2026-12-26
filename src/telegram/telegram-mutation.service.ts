@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InventoryItemService } from '../inventory/inventory-item.service';
 import type { AuthUserPayload } from '../common/types/auth-user.payload';
 import { MeService } from '../me/me.service';
+import { ExpenseWriteService } from '../me/expense-write.service';
+import { IncomeWriteService } from '../me/income-write.service';
 import { TelegramApiClient } from './telegram-api.client';
 import { TelegramEntityResolverService } from './telegram-entity-resolver.service';
 import { TelegramIntentParserService } from './telegram-intent-parser.service';
@@ -35,6 +37,8 @@ export class TelegramMutationService {
   constructor(
     private readonly api: TelegramApiClient,
     private readonly me: MeService,
+    private readonly expenseWrite: ExpenseWriteService,
+    private readonly incomeWrite: IncomeWriteService,
     private readonly inventoryItems: InventoryItemService,
     private readonly resolver: TelegramEntityResolverService,
     private readonly parser: TelegramIntentParserService,
@@ -606,109 +610,182 @@ export class TelegramMutationService {
     code: 'e' | 'i' | 'p',
     shortId: string,
   ): Promise<void> {
-    const pending = await this.pending.get(chatId);
-    const newAmount = pending?.pendingUpdate?.newAmount;
-    const newAmountCurrency = pending?.pendingUpdate?.newAmountCurrency;
-    const salePrice = pending?.pendingUpdate?.salePrice;
-    await this.pending.clear(chatId);
-
+    const pendingUpdate = await this.consumePendingUpdate(chatId);
     const state = await this.me.getState(user);
-    const resolvedCurrency = this.resolveAmountCurrency(
-      newAmountCurrency,
-      state.preferences?.defaultCurrency,
-    );
     try {
-      if (code === 'e') {
-        const id = this.resolver.resolveShortId(
-          state.expenses.map((e) => e.id),
-          shortId,
-        );
-        if (!id) {
-          throw new BadRequestException('Gasto no encontrado');
-        }
-        if (newAmount == null) {
-          await this.pending.save(chatId, {
-            rawText: '',
-            pendingUpdate: { kind: 'expense', id },
-          });
-          await this.api.sendMessage(chatId, formatNeedNewAmount('gasto'));
-          return;
-        }
-        const updated = await this.me.updateExpenseFields(user, id, {
-          amount: newAmount,
-          amountCurrency: resolvedCurrency,
-        });
-        await this.api.sendMessage(
-          chatId,
-          formatUpdated(
-            'Gasto',
-            `$${updated.amount.toFixed(2)} · ${updated.category} — ${updated.title}`,
-          ),
-        );
-        return;
-      }
-      if (code === 'i') {
-        const id = this.resolver.resolveShortId(
-          state.incomes.map((i) => i.id),
-          shortId,
-        );
-        if (!id) {
-          throw new BadRequestException('Ingreso no encontrado');
-        }
-        if (newAmount == null) {
-          await this.pending.save(chatId, {
-            rawText: '',
-            pendingUpdate: { kind: 'income', id },
-          });
-          await this.api.sendMessage(chatId, formatNeedNewAmount('ingreso'));
-          return;
-        }
-        const updated = await this.me.updateIncomeFields(user, id, {
-          amount: newAmount,
-          amountCurrency: resolvedCurrency,
-        });
-        await this.api.sendMessage(
-          chatId,
-          formatUpdated(
-            'Ingreso',
-            `$${updated.amount.toFixed(2)} · ${updated.source} — ${updated.title}`,
-          ),
-        );
-        return;
-      }
-      const { profile, items } = await this.requireComercioInventoryItems(
+      await this.applyShortIdUpdateByCode(
+        chatId,
         user,
         state,
-      );
-      const id = this.resolveInventoryShortId(items, shortId);
-      if (!id) {
-        throw new BadRequestException('Producto no encontrado');
-      }
-      const price = salePrice ?? newAmount;
-      if (price == null) {
-        throw new BadRequestException(
-          'Indica el nuevo precio: cambiar producto X a 2.50',
-        );
-      }
-      const updated = await this.inventoryItems.updateItem(
-        profile.id,
-        id,
-        user.userId,
-        {
-          salePrice: price,
-        },
-      );
-      await this.api.sendMessage(
-        chatId,
-        formatUpdated(
-          'Producto',
-          `${updated.name} · precio $${price.toFixed(2)}`,
-        ),
+        code,
+        shortId,
+        pendingUpdate,
       );
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error';
-      await this.api.sendMessage(chatId, formatErrorMessage(msg));
+      await this.api.sendMessage(
+        chatId,
+        formatErrorMessage(mutationErrorMessage(err)),
+      );
     }
+  }
+
+  private async consumePendingUpdate(
+    chatId: string,
+  ): Promise<TelegramPendingAction['pendingUpdate']> {
+    const pending = await this.pending.get(chatId);
+    const snapshot = pending?.pendingUpdate;
+    await this.pending.clear(chatId);
+    return snapshot;
+  }
+
+  private async applyShortIdUpdateByCode(
+    chatId: string,
+    user: AuthUserPayload,
+    state: MeState,
+    code: 'e' | 'i' | 'p',
+    shortId: string,
+    pendingUpdate: TelegramPendingAction['pendingUpdate'],
+  ): Promise<void> {
+    const resolvedCurrency = this.resolveAmountCurrency(
+      pendingUpdate?.newAmountCurrency,
+      state.preferences?.defaultCurrency,
+    );
+    if (code === 'e') {
+      await this.applyExpenseShortIdUpdate(
+        chatId,
+        user,
+        state,
+        shortId,
+        pendingUpdate?.newAmount,
+        resolvedCurrency,
+      );
+      return;
+    }
+    if (code === 'i') {
+      await this.applyIncomeShortIdUpdate(
+        chatId,
+        user,
+        state,
+        shortId,
+        pendingUpdate?.newAmount,
+        resolvedCurrency,
+      );
+      return;
+    }
+    await this.applyInventoryShortIdUpdate(
+      chatId,
+      user,
+      state,
+      shortId,
+      pendingUpdate?.salePrice ?? pendingUpdate?.newAmount,
+    );
+  }
+
+  private async applyExpenseShortIdUpdate(
+    chatId: string,
+    user: AuthUserPayload,
+    state: MeState,
+    shortId: string,
+    newAmount: number | undefined,
+    resolvedCurrency: TelegramAmountCurrency,
+  ): Promise<void> {
+    const id = this.resolver.resolveShortId(
+      state.expenses.map((e) => e.id),
+      shortId,
+    );
+    if (!id) {
+      throw new BadRequestException('Gasto no encontrado');
+    }
+    if (newAmount == null) {
+      await this.pending.save(chatId, {
+        rawText: '',
+        pendingUpdate: { kind: 'expense', id },
+      });
+      await this.api.sendMessage(chatId, formatNeedNewAmount('gasto'));
+      return;
+    }
+    const updated = await this.expenseWrite.updateExpenseFields(user, id, {
+      amount: newAmount,
+      amountCurrency: resolvedCurrency,
+    });
+    await this.api.sendMessage(
+      chatId,
+      formatUpdated(
+        'Gasto',
+        `$${updated.amount.toFixed(2)} · ${updated.category} — ${updated.title}`,
+      ),
+    );
+  }
+
+  private async applyIncomeShortIdUpdate(
+    chatId: string,
+    user: AuthUserPayload,
+    state: MeState,
+    shortId: string,
+    newAmount: number | undefined,
+    resolvedCurrency: TelegramAmountCurrency,
+  ): Promise<void> {
+    const id = this.resolver.resolveShortId(
+      state.incomes.map((i) => i.id),
+      shortId,
+    );
+    if (!id) {
+      throw new BadRequestException('Ingreso no encontrado');
+    }
+    if (newAmount == null) {
+      await this.pending.save(chatId, {
+        rawText: '',
+        pendingUpdate: { kind: 'income', id },
+      });
+      await this.api.sendMessage(chatId, formatNeedNewAmount('ingreso'));
+      return;
+    }
+    const updated = await this.incomeWrite.updateIncomeFields(user, id, {
+      amount: newAmount,
+      amountCurrency: resolvedCurrency,
+    });
+    await this.api.sendMessage(
+      chatId,
+      formatUpdated(
+        'Ingreso',
+        `$${updated.amount.toFixed(2)} · ${updated.source} — ${updated.title}`,
+      ),
+    );
+  }
+
+  private async applyInventoryShortIdUpdate(
+    chatId: string,
+    user: AuthUserPayload,
+    state: MeState,
+    shortId: string,
+    price: number | undefined,
+  ): Promise<void> {
+    const { profile, items } = await this.requireComercioInventoryItems(
+      user,
+      state,
+    );
+    const id = this.resolveInventoryShortId(items, shortId);
+    if (!id) {
+      throw new BadRequestException('Producto no encontrado');
+    }
+    if (price == null) {
+      throw new BadRequestException(
+        'Indica el nuevo precio: cambiar producto X a 2.50',
+      );
+    }
+    const updated = await this.inventoryItems.updateItem(
+      profile.id,
+      id,
+      user.userId,
+      { salePrice: price },
+    );
+    await this.api.sendMessage(
+      chatId,
+      formatUpdated(
+        'Producto',
+        `${updated.name} · precio $${price.toFixed(2)}`,
+      ),
+    );
   }
 
   private async applyUpdatePick(
@@ -720,12 +797,16 @@ export class TelegramMutationService {
     const state = await this.me.getState(user);
     const amountCurrency = this.resolveUpdateCurrency(intent, state);
     if (pick.kind === 'expense' && intent.newAmount != null) {
-      const updated = await this.me.updateExpenseFields(user, pick.id, {
-        amount: intent.newAmount,
-        amountCurrency,
-        categoryName: intent.categoryName,
-        title: intent.title,
-      });
+      const updated = await this.expenseWrite.updateExpenseFields(
+        user,
+        pick.id,
+        {
+          amount: intent.newAmount,
+          amountCurrency,
+          categoryName: intent.categoryName,
+          title: intent.title,
+        },
+      );
       await this.api.sendMessage(
         chatId,
         formatUpdated(
@@ -736,7 +817,7 @@ export class TelegramMutationService {
       return;
     }
     if (pick.kind === 'income' && intent.newAmount != null) {
-      const updated = await this.me.updateIncomeFields(user, pick.id, {
+      const updated = await this.incomeWrite.updateIncomeFields(user, pick.id, {
         amount: intent.newAmount,
         amountCurrency,
         sourceName: intent.sourceName,
@@ -782,10 +863,14 @@ export class TelegramMutationService {
       state.preferences?.defaultCurrency,
     );
     if (upd.kind === 'expense') {
-      const updated = await this.me.updateExpenseFields(user, upd.id, {
-        amount: upd.newAmount,
-        amountCurrency,
-      });
+      const updated = await this.expenseWrite.updateExpenseFields(
+        user,
+        upd.id,
+        {
+          amount: upd.newAmount,
+          amountCurrency,
+        },
+      );
       await this.api.sendMessage(
         chatId,
         formatUpdated(
@@ -796,7 +881,7 @@ export class TelegramMutationService {
       return;
     }
     if (upd.kind === 'income') {
-      const updated = await this.me.updateIncomeFields(user, upd.id, {
+      const updated = await this.incomeWrite.updateIncomeFields(user, upd.id, {
         amount: upd.newAmount,
         amountCurrency,
       });
@@ -855,4 +940,8 @@ export class TelegramMutationService {
       shortId,
     );
   }
+}
+
+function mutationErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : 'Error';
 }

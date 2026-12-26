@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -17,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
+import { detectarMimeComprobante } from '../common/utils/image-magic.util';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUserPayload } from '../common/types/auth-user.payload';
 import { CreateExpenseDto } from './dto/create-expense.dto';
@@ -34,10 +36,16 @@ import { MonthRolloverDto } from './dto/month-rollover.dto';
 import { CreateIncomeDto } from './dto/create-income.dto';
 import { DeleteIncomesDto } from './dto/delete-income.dto';
 import { MeService } from './me.service';
+import { ExpenseWriteService } from './expense-write.service';
+import { IncomeWriteService } from './income-write.service';
 
 @Controller('me')
 export class MeController {
-  constructor(private readonly me: MeService) {}
+  constructor(
+    private readonly me: MeService,
+    private readonly expenseWrite: ExpenseWriteService,
+    private readonly incomeWrite: IncomeWriteService,
+  ) {}
 
   @Get()
   getState(@CurrentUser() user: AuthUserPayload) {
@@ -143,36 +151,49 @@ export class MeController {
   }
 
   @Post('expenses')
-  createExpense(
+  async createExpense(
     @CurrentUser() user: AuthUserPayload,
     @Body() dto: CreateExpenseDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.me.createExpense(user, dto);
+    const { expense, replayed } = await this.expenseWrite.createExpense(
+      user,
+      dto,
+      idempotencyKey,
+    );
+    res.status(replayed ? HttpStatus.OK : HttpStatus.CREATED);
+    return expense;
   }
 
   @Post('expenses/with-receipt')
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: 5 * 1024 * 1024 }, // 5MB — el front valida ≤5MB
-      fileFilter: (_req, file, cb) => {
-        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-        if (allowed.includes(file.mimetype)) return cb(null, true);
-        cb(new BadRequestException('Solo se aceptan JPG, PNG o WebP'), false);
-      },
     }),
   )
-  createExpenseWithReceipt(
+  async createExpenseWithReceipt(
     @CurrentUser() user: AuthUserPayload,
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: CreateExpenseWithReceiptDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Res({ passthrough: true }) res: Response,
   ) {
     if (!file) throw new BadRequestException('Se requiere imagen');
-    return this.me.createExpenseWithReceipt(
-      user,
-      dto,
-      file.buffer,
-      file.mimetype,
-    );
+    // El mimetype de Multer lo declara el cliente; solo confiamos en magic bytes.
+    const receiptMime = detectarMimeComprobante(file.buffer);
+    if (!receiptMime) {
+      throw new BadRequestException('Solo se aceptan JPG, PNG o WebP');
+    }
+    const { expense, replayed } =
+      await this.expenseWrite.createExpenseWithReceipt(
+        user,
+        dto,
+        file.buffer,
+        idempotencyKey,
+      );
+    res.status(replayed ? HttpStatus.OK : HttpStatus.CREATED);
+    return expense;
   }
 
   @Get('expenses/:id/receipt')
@@ -218,7 +239,7 @@ export class MeController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateExpenseFieldsDto,
   ) {
-    return this.me.updateExpenseFields(user, id, dto);
+    return this.expenseWrite.updateExpenseFields(user, id, dto);
   }
 
   @Get('income-sources')
@@ -236,7 +257,7 @@ export class MeController {
     @CurrentUser() user: AuthUserPayload,
     @Body() dto: CreateIncomeDto,
   ) {
-    return this.me.createIncome(user, dto);
+    return this.incomeWrite.createIncome(user, dto);
   }
 
   @Post('incomes/delete-many')

@@ -15,8 +15,6 @@ import {
   startOfMonthYmdInCaracas,
   type BudgetPeriod,
 } from '../common/utils/caracas-date';
-import { buildBcvAmountPatchForYmd } from './utils/bcv-amount-update.util';
-import { buildMoneyEntryCoreUpdateFields } from './utils/money-entry-update.util';
 import type { AuthUserPayload } from '../common/types/auth-user.payload';
 import { type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -31,8 +29,6 @@ import {
   type PreferenceCutoffFields,
 } from '../prisma/prisma-user-preference.accessor';
 import { expenseReceiptDb } from '../prisma/prisma-expense-receipt.accessor';
-import { CreateExpenseDto } from './dto/create-expense.dto';
-import { CreateExpenseWithReceiptDto } from './dto/create-expense-with-receipt.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { DeleteExpensesDto } from './dto/delete-expenses.dto';
 import { MarkExpensesPaidDto } from './dto/mark-expenses-paid.dto';
@@ -64,10 +60,7 @@ import {
   resolveActiveBudgetContext,
   resolveExpenseReferenceMonthForRegistration,
 } from '../common/utils/active-budget-context.util';
-import { CreateIncomeDto } from './dto/create-income.dto';
 import { DeleteIncomesDto } from './dto/delete-income.dto';
-import { UpdateExpenseFieldsDto } from './dto/update-expense-fields.dto';
-import { UpdateIncomeFieldsDto } from './dto/update-income-fields.dto';
 import { mapIncomeToResponse } from './me.mappers';
 import { DEFAULT_INCOME_SOURCES_NAMES } from './income-source.default';
 import { ExpenseComparisonRulesService } from './expense-comparison-rules.service';
@@ -1033,119 +1026,6 @@ export class MeService {
     });
   }
 
-  async createExpense(user: AuthUserPayload, dto: CreateExpenseDto) {
-    const userId = user.userId;
-    const categoryId = await this.resolveCategoryId(userId, {
-      id: dto.categoryId,
-      name: dto.categoryName,
-    });
-    const profileId = await this.resolveProfileId(userId, dto.profileId);
-    const pref = await this.getBudgetCyclePrefForUser(userId);
-    const refStr = this.resolveMovementReferenceMonthYmd(
-      pref,
-      dto.referenceMonth,
-    );
-    const rateYmd = dto.paymentDate ?? formatYmdInCaracas();
-    const paymentDate = parseYmdToUtcNoon(rateYmd);
-    const bcvAmount = await buildBcvAmountPatchForYmd(
-      this.bcv,
-      rateYmd,
-      dto.amount,
-      dto.amountCurrency,
-    );
-    const row = await this.prisma.expense.create({
-      data: {
-        profileId,
-        categoryId,
-        title: dto.title.trim(),
-        description: dto.description?.trim() ?? '',
-        amount: bcvAmount.amount,
-        referenceMonth: toReferenceMonthDate(refStr),
-        paymentDate,
-        bcvRateApplied: bcvAmount.bcvRateApplied,
-        bcvRateDate: bcvAmount.bcvRateDate,
-      },
-      include: EXPENSE_RESPONSE_INCLUDE,
-    });
-
-    this.recordExpenseEvent(
-      AuditEventTypes.expense.created,
-      userId,
-      row.id,
-      profileId,
-      {
-        title: row.title,
-        amount: bcvAmount.amount,
-        amountCurrency: dto.amountCurrency,
-        categoryName: row.category?.name,
-      },
-    );
-
-    return mapExpenseToResponse(row);
-  }
-
-  /**
-   * Crea un gasto con el comprobante/factura adjunto en la misma operación.
-   * El amount puede llegar en BS o USD; si es BS se convierte con la tasa BCV del día indicado.
-   */
-  async createExpenseWithReceipt(
-    user: AuthUserPayload,
-    dto: CreateExpenseWithReceiptDto,
-    imageBuffer: Buffer,
-    imageMime: string,
-  ) {
-    const userId = user.userId;
-    const categoryId = await this.resolveCategoryId(userId, {
-      name: dto.categoryName,
-    });
-    const profileId = await this.resolveProfileId(userId, undefined);
-    const rateYmd = dto.paymentDate ?? formatYmdInCaracas();
-    const paymentDate = parseYmdToUtcNoon(rateYmd);
-    const pref = await this.getBudgetCyclePrefForUser(userId);
-    const refStr = this.resolveMovementReferenceMonthYmd(pref);
-    const bcvAmount = await buildBcvAmountPatchForYmd(
-      this.bcv,
-      rateYmd,
-      dto.amount,
-      dto.amountCurrency,
-    );
-
-    // Título autogenerado si no viene del frontend: "Factura · YYYY-MM-DD" o "Pago · ..."
-    const title = dto.title?.trim() || `Comprobante · ${rateYmd}`;
-
-    const row = await this.expenseReceiptPrisma.create({
-      data: {
-        profileId,
-        categoryId,
-        title,
-        description: '',
-        amount: bcvAmount.amount,
-        referenceMonth: toReferenceMonthDate(refStr),
-        paymentDate,
-        bcvRateApplied: bcvAmount.bcvRateApplied,
-        bcvRateDate: bcvAmount.bcvRateDate,
-        receiptImage: new Uint8Array(imageBuffer),
-        receiptMime: imageMime,
-      },
-      include: { category: true, profile: true },
-    });
-    this.recordExpenseEvent(
-      AuditEventTypes.expense.created,
-      userId,
-      row.id,
-      profileId,
-      {
-        title: row.title,
-        amount: bcvAmount.amount,
-        amountCurrency: dto.amountCurrency,
-        categoryName: row.category?.name,
-        hasReceipt: true,
-      },
-    );
-
-    return mapExpenseToResponse(row);
-  }
-
   /**
    * Devuelve los bytes de la imagen del comprobante.
    * Lanza 404 si el gasto no existe, no pertenece al usuario, o no tiene imagen.
@@ -1637,31 +1517,6 @@ export class MeService {
     });
   }
 
-  private async findIncomeSourceOrThrow(
-    userId: string,
-    opts: { id?: string; name?: string },
-  ): Promise<string> {
-    await this.ensureDefaultIncomeSources(userId);
-    if (opts.id) {
-      const row = await this.incomePrisma.incomeSource.findFirst({
-        where: { id: opts.id, userId },
-      });
-      if (!row) throw new BadRequestException('Fuente de ingreso inválida');
-      return row.id;
-    }
-    const name = opts.name?.trim();
-    if (!name) {
-      throw new BadRequestException('Indica fuente por id o nombre');
-    }
-    const row = await this.incomePrisma.incomeSource.findFirst({
-      where: { userId, name },
-    });
-    if (!row) {
-      throw new BadRequestException(`No existe la fuente "${name}"`);
-    }
-    return row.id;
-  }
-
   private async getBudgetCyclePrefForUser(userId: string) {
     return this.preferenceReadPrisma.findUnique({
       where: { userId },
@@ -1713,126 +1568,11 @@ export class MeService {
     })) as IncomeEntryWithSourceRow[];
     return rows.map((r) => mapIncomeToResponse(r));
   }
-  async createIncome(user: AuthUserPayload, dto: CreateIncomeDto) {
-    const userId = user.userId;
-    const sourceId = await this.findIncomeSourceOrThrow(userId, {
-      id: dto.sourceId,
-      name: dto.sourceName,
-    });
-    const pref = await this.getBudgetCyclePrefForUser(userId);
-    const refStr = this.resolveMovementReferenceMonthYmd(
-      pref,
-      dto.referenceMonth,
-    );
-    const rateYmd = dto.receivedDate ?? formatYmdInCaracas();
-    const bcvAmount = await buildBcvAmountPatchForYmd(
-      this.bcv,
-      rateYmd,
-      dto.amount,
-      dto.amountCurrency,
-    );
-    const row = (await this.incomePrisma.incomeEntry.create({
-      data: {
-        userId,
-        sourceId,
-        title: dto.title.trim(),
-        description: dto.description?.trim() ?? '',
-        amount: bcvAmount.amount,
-        referenceMonth: toReferenceMonthDate(refStr),
-        receivedDate: parseYmdToUtcNoon(rateYmd),
-        bcvRateApplied: bcvAmount.bcvRateApplied,
-        bcvRateDate: bcvAmount.bcvRateDate,
-      },
-      include: { source: true },
-    })) as IncomeEntryWithSourceRow;
-    return mapIncomeToResponse(row);
-  }
   async deleteIncomes(user: AuthUserPayload, dto: DeleteIncomesDto) {
     const result = await this.incomePrisma.incomeEntry.deleteMany({
       where: { id: { in: dto.ids }, userId: user.userId },
     });
     return { deleted: result.count };
-  }
-
-  async updateExpenseFields(
-    user: AuthUserPayload,
-    expenseId: string,
-    dto: UpdateExpenseFieldsDto,
-  ) {
-    const row = await this.prisma.expense.findFirst({
-      where: { id: expenseId, profile: { userId: user.userId } },
-    });
-    if (!row) {
-      throw new NotFoundException('Gasto no encontrado');
-    }
-    this.expenseComparisonRules.assertAmountEditAllowed(row, dto);
-    const data: Prisma.ExpenseUpdateInput = {
-      ...(await buildMoneyEntryCoreUpdateFields(this.bcv, dto)),
-    };
-    if (dto.categoryName?.trim()) {
-      const categoryId = await this.resolveCategoryId(user.userId, {
-        name: dto.categoryName,
-      });
-      data.category = { connect: { id: categoryId } };
-    }
-    if (Object.keys(data).length === 0) {
-      throw new BadRequestException(
-        'Indica qué cambiar (monto, título o categoría)',
-      );
-    }
-    const updated = await this.prisma.expense.update({
-      where: { id: expenseId },
-      data,
-      include: EXPENSE_RESPONSE_INCLUDE,
-    });
-
-    this.recordExpenseEvent(
-      AuditEventTypes.expense.updated,
-      user.userId,
-      expenseId,
-      updated.profileId,
-      {
-        title: data.title,
-        amount: data.amount ? Number(data.amount) : undefined,
-        amountCurrency: dto.amountCurrency,
-        categoryName: updated.category?.name,
-      },
-    );
-
-    return mapExpenseToResponse(updated);
-  }
-
-  async updateIncomeFields(
-    user: AuthUserPayload,
-    incomeId: string,
-    dto: UpdateIncomeFieldsDto,
-  ) {
-    const row = (await this.incomePrisma.incomeEntry.findFirst({
-      where: { id: incomeId, userId: user.userId },
-    })) as IncomeEntryWithSourceRow | null;
-    if (!row) {
-      throw new NotFoundException('Ingreso no encontrado');
-    }
-    const data: Prisma.IncomeEntryUpdateInput = {
-      ...(await buildMoneyEntryCoreUpdateFields(this.bcv, dto)),
-    };
-    if (dto.sourceName?.trim()) {
-      const sourceId = await this.findIncomeSourceOrThrow(user.userId, {
-        name: dto.sourceName,
-      });
-      data.source = { connect: { id: sourceId } };
-    }
-    if (Object.keys(data).length === 0) {
-      throw new BadRequestException(
-        'Indica qué cambiar (monto, título o fuente)',
-      );
-    }
-    const updated = (await this.incomePrisma.incomeEntry.update({
-      where: { id: incomeId },
-      data,
-      include: { source: true },
-    })) as IncomeEntryWithSourceRow;
-    return mapIncomeToResponse(updated);
   }
 
   /** GC-005: mismo evento que alta manual, con marca de comparación Exchange. */

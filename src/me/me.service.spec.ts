@@ -8,6 +8,7 @@ import { ResendEmailService } from '../email/resend-email.service';
 import { ProfileCollaboratorService } from '../profile-collaborators/profile-collaborator.service';
 import { AuditService } from '../audit/audit.service';
 import { ExpenseComparisonRulesService } from './expense-comparison-rules.service';
+import { ExpenseWriteService } from './expense-write.service';
 
 const mockPrisma = () => ({
   profile: {
@@ -56,6 +57,7 @@ const mockAudit = () => ({
 
 describe('MeService — perfiles e invalidación de caché', () => {
   let service: MeService;
+  let expenses: ExpenseWriteService;
   let prisma: ReturnType<typeof mockPrisma>;
   let collaborators: ReturnType<typeof mockProfileCollaborators>;
 
@@ -63,6 +65,7 @@ describe('MeService — perfiles e invalidación de caché', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MeService,
+        ExpenseWriteService,
         ExpenseComparisonRulesService,
         { provide: PrismaService, useValue: mockPrisma() },
         { provide: BcvRateService, useValue: mockBcv() },
@@ -80,6 +83,7 @@ describe('MeService — perfiles e invalidación de caché', () => {
     }).compile();
 
     service = module.get<MeService>(MeService);
+    expenses = module.get(ExpenseWriteService);
     prisma = module.get(PrismaService);
     collaborators = module.get(ProfileCollaboratorService);
     jest.clearAllMocks();
@@ -162,7 +166,7 @@ describe('MeService — perfiles e invalidación de caché', () => {
         category: { name: 'Mascotas' },
       });
 
-      const row = await service.updateExpenseFields(
+      const row = await expenses.updateExpenseFields(
         { userId: 'u1', email: 'u1@test.com' },
         'e1',
         { categoryName: 'Mascotas' },
