@@ -8,7 +8,9 @@ export type UserPreferenceWritableRow = Readonly<{
   budgetCycleMode: string;
   budgetCutoffDay: number;
   defaultCurrency: 'BS' | 'USD';
+  incomeMode: 'USD' | 'BS' | 'MIXED';
   monthlyIncome: number;
+  monthlyIncomeUsd: number | null;
   incomeFixedBs: number | null;
   incomeRegisteredBcvRateId: string | null;
 }>;

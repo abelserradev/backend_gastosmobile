@@ -129,7 +129,10 @@ export interface ActivePeriodResponse {
 /** Respuesta enriquecida de preferencias (ingreso en Bs. con recálculo de USD). */
 export interface MePreferencesResponse {
   defaultCurrency: 'USD' | 'BS';
+  incomeMode: 'USD' | 'BS' | 'MIXED';
   monthlyIncome: number;
+  /** Parte fija en dólares cuando el ingreso es MIXED. */
+  monthlyIncomeUsd: number | null;
   incomeFixedBs: number | null;
   /** Primer día del mes en que se confirmó el ingreso (YYYY-MM-DD). */
   incomeReferenceMonth: string | null;

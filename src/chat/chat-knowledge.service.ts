@@ -35,6 +35,8 @@ GASTOS:
 - Tasa BCV opcional para montos en bolívares.
 
 INGRESOS:
+- En /setup el ingreso mensual se configura en USD, en BS o parte y parte (una parte en dólares y otra en bolívares).
+- La moneda para registrar gastos sigue siendo USD o BS, aunque el sueldo sea mixto.
 - Menú "Ingreso Mensual" / ingresos del mes: registrar entradas de dinero (salario, ventas, etc.).
 - Cada ingreso puede tener mes de referencia y descripción.
 
