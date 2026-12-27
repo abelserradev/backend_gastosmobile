@@ -42,12 +42,18 @@ export class BudgetCycleConfig {
 
 /**
  * Reglas efectivas (servicio):
- * - USD: obligatorio `monthlyIncome`.
+ * - USD: obligatorio `monthlyIncome` mayor que cero.
  * - BS: `monthlyIncomeBs` (cliente nuevo) o `monthlyIncome` (cliente viejo: USD congelado al guardar).
+ * - MIXED: `monthlyIncome` es solo la parte en dólares y `monthlyIncomeBs` la parte en bolívares.
+ * - Si falta `incomeMode`, se infiere de `defaultCurrency` para no romper clientes viejos.
  */
 export class UpdatePreferencesDto {
   @IsIn(['USD', 'BS'])
   defaultCurrency!: 'USD' | 'BS';
+
+  @IsOptional()
+  @IsIn(['USD', 'BS', 'MIXED'])
+  incomeMode?: 'USD' | 'BS' | 'MIXED';
 
   @Type(() => Number)
   @IsOptional()

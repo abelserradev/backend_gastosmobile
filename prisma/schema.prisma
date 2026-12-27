@@ -13,6 +13,13 @@ enum CurrencyCode {
   USD
 }
 
+/// Cómo cobra el usuario el ingreso mensual. MIXED no es moneda de captura de gastos.
+enum IncomeMode {
+  USD
+  BS
+  MIXED
+}
+
 /// Cómo se pagó un gasto que vino de una comparación de Exchange.
 enum PaymentMethod {
   CASH
@@ -143,9 +150,14 @@ model UserPreference {
   userId          String       @unique
   user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   defaultCurrency CurrencyCode @default(USD)
+  /// USD, BS o MIXED. Si falta en filas viejas, la lectura lo infiere de defaultCurrency.
+  incomeMode      IncomeMode   @default(USD)
   /// USD cuando controlás en $; si controlás en Bs., guardamos el equivalente al momento del guardado (referencia histórica).
+  /// En MIXED es el total USD del momento del guardado (parte USD + parte Bs / tasa).
   monthlyIncome   Decimal      @db.Decimal(14, 2)
-  /// Monto nominal fijo en bolívares si `defaultCurrency` es BS.
+  /// Parte fija en dólares cuando incomeMode es MIXED.
+  monthlyIncomeUsd Decimal?    @db.Decimal(14, 2)
+  /// Monto nominal fijo en bolívares si hay ingreso en BS o MIXED.
   incomeFixedBs   Decimal?     @db.Decimal(14, 2)
   /// Tasa oficial del día en que registraste el ingreso en Bs.
   incomeRegisteredBcvRateId String?
