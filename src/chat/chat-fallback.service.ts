@@ -45,7 +45,7 @@ export class ChatFallbackService {
       m.includes('mensual')
     ) {
       return (
-        'Para ingresos abre **Ingreso Mensual** en el menú lateral. Ahí registras entradas del mes (salario, ventas, etc.) con monto y descripción. ' +
+        'El ingreso mensual se configura en USD, en BS o parte y parte. Para ingresos extra abre **Ingreso Mensual** en el menú lateral. Ahí registras entradas del mes (salario, ventas, etc.) con monto y descripción. ' +
         'Puedes tener varios ingresos en el mismo mes.'
       );
     }

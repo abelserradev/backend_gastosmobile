@@ -83,7 +83,9 @@ type UserPreferenceWithRegRate = Readonly<{
   userId: string;
   updatedAt: Date;
   defaultCurrency: 'BS' | 'USD';
+  incomeMode?: 'USD' | 'BS' | 'MIXED' | null;
   monthlyIncome: Prisma.Decimal;
+  monthlyIncomeUsd?: Prisma.Decimal | null;
   incomeFixedBs: Prisma.Decimal | null;
   incomeRegisteredBcvRateId: string | null;
   incomeRegisteredBcvRate: IncomeRegisteredBcvRateRow | null;
@@ -564,8 +566,20 @@ export class MeService {
       cutoffDay: number;
     },
   ): Promise<void> {
-    if (dto.defaultCurrency === 'USD') {
-      if (dto.monthlyIncome == null) {
+    const incomeMode =
+      dto.incomeMode ?? (dto.defaultCurrency === 'BS' ? 'BS' : 'USD');
+    if (incomeMode === 'MIXED') {
+      await this.updateMixedPreferences(
+        uid,
+        incomeRef,
+        carryoverUsd,
+        dto,
+        budgetCycle,
+      );
+      return;
+    }
+    if (incomeMode === 'USD') {
+      if (dto.monthlyIncome == null || dto.monthlyIncome <= 0) {
         throw new BadRequestException('Indica el ingreso en USD');
       }
       await this.saveUserPreference(
@@ -573,8 +587,10 @@ export class MeService {
         incomeRef,
         carryoverUsd,
         {
-          defaultCurrency: 'USD',
+          defaultCurrency: dto.defaultCurrency,
+          incomeMode: 'USD',
           monthlyIncome: dto.monthlyIncome,
+          monthlyIncomeUsd: null,
           incomeFixedBs: null,
           incomeRegisteredBcvRateId: null,
         },
@@ -587,6 +603,54 @@ export class MeService {
       incomeRef,
       carryoverUsd,
       dto,
+      budgetCycle,
+    );
+  }
+
+  /**
+   * Parte y parte: la porción en USD queda fija y la de bolívares se revalúa con la tasa del día.
+   */
+  private async updateMixedPreferences(
+    uid: string,
+    incomeRef: Date,
+    carryoverUsd: number,
+    dto: UpdatePreferencesDto,
+    budgetCycle?: {
+      mode: 'calendar_month' | 'monthly_cutoff';
+      cutoffDay: number;
+    },
+  ): Promise<void> {
+    const parteUsd = dto.monthlyIncome;
+    const parteBs = dto.monthlyIncomeBs;
+    if (parteUsd == null || parteUsd <= 0 || parteBs == null || parteBs <= 0) {
+      throw new BadRequestException(
+        'Indica la parte del ingreso en USD y la parte en bolívares, ambas mayores que cero',
+      );
+    }
+    const ymd = formatYmdInCaracas();
+    const { vesPerUsd, rateDate } =
+      await this.bcv.getVesPerUsdForCalendarDay(ymd);
+    const rateRow = await this.prisma.bcVOfficialRate.findUnique({
+      where: { rateDate },
+    });
+    if (!rateRow) {
+      throw new ServiceUnavailableException(
+        'No se pudo registrar la tasa del día',
+      );
+    }
+    const usdDesdeBs = parteBs / Number(vesPerUsd.toString());
+    await this.saveUserPreference(
+      uid,
+      incomeRef,
+      carryoverUsd,
+      {
+        defaultCurrency: dto.defaultCurrency,
+        incomeMode: 'MIXED',
+        monthlyIncome: parteUsd + usdDesdeBs,
+        monthlyIncomeUsd: parteUsd,
+        incomeFixedBs: parteBs,
+        incomeRegisteredBcvRateId: rateRow.id,
+      },
       budgetCycle,
     );
   }
@@ -625,8 +689,10 @@ export class MeService {
         incomeRef,
         carryoverUsd,
         {
-          defaultCurrency: 'BS',
+          defaultCurrency: dto.defaultCurrency,
+          incomeMode: 'BS',
           monthlyIncome: usdCaptura,
+          monthlyIncomeUsd: null,
           incomeFixedBs: dto.monthlyIncomeBs!,
           incomeRegisteredBcvRateId: rateRow.id,
         },
@@ -642,8 +708,10 @@ export class MeService {
         incomeRef,
         carryoverUsd,
         {
-          defaultCurrency: 'BS',
+          defaultCurrency: dto.defaultCurrency,
+          incomeMode: 'BS',
           monthlyIncome: dto.monthlyIncome,
+          monthlyIncomeUsd: null,
           incomeFixedBs: null,
           incomeRegisteredBcvRateId: null,
         },
@@ -667,7 +735,9 @@ export class MeService {
     carryoverUsd: number,
     data: {
       defaultCurrency: 'USD' | 'BS';
+      incomeMode: 'USD' | 'BS' | 'MIXED';
       monthlyIncome: number;
+      monthlyIncomeUsd: number | null;
       incomeFixedBs: number | null;
       incomeRegisteredBcvRateId: string | null;
     },
@@ -1227,9 +1297,16 @@ export class MeService {
       cutoffDay: pref.budgetCutoffDay ?? 1,
     };
 
+    const incomeMode = this.resolveIncomeMode(pref);
+    const parteUsd =
+      pref.monthlyIncomeUsd == null
+        ? null
+        : Number(pref.monthlyIncomeUsd.toString());
     const base: MePreferencesResponse = {
       defaultCurrency: pref.defaultCurrency,
+      incomeMode,
       monthlyIncome: monthlyStored,
+      monthlyIncomeUsd: incomeMode === 'MIXED' ? parteUsd : null,
       incomeFixedBs: null,
       incomeReferenceMonth: pref.incomeReferenceMonth
         ? pref.incomeReferenceMonth.toISOString().slice(0, 10)
@@ -1246,7 +1323,7 @@ export class MeService {
       effectiveMonthlyIncomeUsd: monthlyStored + carryoverUsd,
       budgetCycle,
     };
-    if (pref.defaultCurrency !== 'BS') {
+    if (incomeMode === 'USD') {
       return this.withEffectiveIncome(base, carryoverUsd);
     }
     const nominalBs =
@@ -1255,12 +1332,12 @@ export class MeService {
       return this.withEffectiveIncome(
         {
           ...base,
-          defaultCurrency: 'BS',
           monthlyIncome: monthlyStored,
         },
         carryoverUsd,
       );
     }
+    const usdFijo = incomeMode === 'MIXED' ? (parteUsd ?? 0) : 0;
     const reg = pref.incomeRegisteredBcvRate;
     const vesReg = reg ? Number(reg.vesPerUsd.toString()) : null;
     const dateReg = reg ? reg.rateDate.toISOString().slice(0, 10) : null;
@@ -1268,7 +1345,6 @@ export class MeService {
       return this.withEffectiveIncome(
         {
           ...base,
-          defaultCurrency: 'BS',
           monthlyIncome: monthlyStored,
           incomeFixedBs: nominalBs,
         },
@@ -1287,7 +1363,6 @@ export class MeService {
       return this.withEffectiveIncome(
         {
           ...base,
-          defaultCurrency: 'BS',
           monthlyIncome: monthlyStored,
           incomeFixedBs: nominalBs,
           monthlyIncomeUsdAtRegistration: usdAlRegistrar,
@@ -1305,8 +1380,8 @@ export class MeService {
     return this.withEffectiveIncome(
       {
         ...base,
-        defaultCurrency: 'BS',
-        monthlyIncome: usdAhora,
+        monthlyIncome: usdFijo + usdAhora,
+        monthlyIncomeUsd: incomeMode === 'MIXED' ? usdFijo : null,
         incomeFixedBs: nominalBs,
         monthlyIncomeUsdAtRegistration: usdAlRegistrar,
         bcvVesPerUsdNow: vesAhora,
@@ -1328,6 +1403,19 @@ export class MeService {
       },
       carryoverUsd,
     );
+  }
+
+  /** Filas anteriores a incomeMode siguen el modo que ya marcaba defaultCurrency. */
+  private resolveIncomeMode(
+    pref: UserPreferenceWithRegRate,
+  ): 'USD' | 'BS' | 'MIXED' {
+    if (pref.incomeMode === 'MIXED' || pref.incomeMode === 'BS') {
+      return pref.incomeMode;
+    }
+    if (pref.incomeMode === 'USD') {
+      return 'USD';
+    }
+    return pref.defaultCurrency === 'BS' ? 'BS' : 'USD';
   }
 
   /** Id de categoría por UUID (estricto) o nombre (find-or-create, mismo criterio que replaceCategories). */
