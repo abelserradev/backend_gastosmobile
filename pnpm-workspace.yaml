@@ -54,12 +54,16 @@ overrides:
   '@hono/node-server': '>=1.19.10'
   http-proxy-agent: ^7.0.2
   lodash: '>=4.17.24'
-  # eslint-plugin-sonarjs → minimatch@10.1.x (ReDoS high en CI/OSV)
-  # 11.0.10 cubre GHSA-cf2h y los avisos OSV de 11.0.3/11.0.9
-  minimatch: '>=11.0.10'
-  glob: '>=14.0.6 <15'
-  js-yaml@3: 3.15.2
-  js-yaml@4: 4.3.2
+  # eslint-plugin-sonarjs → minimatch. 11.0.25 cubre GHSA-p9q2 y GHSA-69rp (2026-12).
+  minimatch: '>=11.0.25'
+  # minimatch empaqueta este matcher; OSV lo lista aparte (GHSA-69rp).
+  '@isaacs/nonrecursive-glob-match': '>=1.1.11'
+  # glob 14 no tiene parche: GHSA-ph72 y GHSA-w4g8 cierran en 15.0.14.
+  # Cap <16 para no saltar de major en un resolve posterior.
+  glob: '>=15.0.14 <16'
+  # GHSA-2xrw-5p2q-h55j: consumo no acotado al cargar YAML. Parche 3.15.3 / 4.3.3.
+  js-yaml@3: 3.15.3
+  js-yaml@4: 4.3.3
   multer: '>=2.5.0'
   protobufjs: '>=7.6.6'
   qs: '>=6.16.1'
